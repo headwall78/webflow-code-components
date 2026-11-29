@@ -1,0 +1,7 @@
+{
+  "library": {
+    "id": "roy-code-components",
+    "name": "Roy's Code Components",
+    "components": ["./src/**/*.webflow.tsx"]
+  }
+}

@@ -1,0 +1,11 @@
+# dependencies (reinstalled with `npm install`)
+node_modules/
+
+# bundle output from `npm run bundle`
+dist/
+
+# secrets — the Webflow CLI may store a login token here
+.env*
+
+.DS_Store
+*.log

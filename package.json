@@ -1,0 +1,22 @@
+{
+  "name": "webflow-code-components",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "bundle": "webflow devlink bundle --public-path http://localhost:4000/",
+    "deploy": "webflow devlink import",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@webflow/data-types": "^2.11.0",
+    "@webflow/react": "^2.11.0",
+    "@webflow/webflow-cli": "^2.18.0",
+    "typescript": "^5.9.3"
+  }
+}
