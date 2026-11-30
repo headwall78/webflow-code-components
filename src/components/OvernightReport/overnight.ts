@@ -57,6 +57,13 @@ export function hourLabel(wall: number): string {
   return `${h % 12 || 12}${h < 12 ? "a" : "p"}`;
 }
 
+/** Compact time like "4:15a" for chart annotations. */
+export function shortTime(wall: number): string {
+  const d = new Date(wall);
+  const h = d.getUTCHours();
+  return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, "0")}${h < 12 ? "a" : "p"}`;
+}
+
 export function clockLabel(wall: number): string {
   const d = new Date(wall);
   const h = d.getUTCHours();
@@ -66,7 +73,10 @@ export function clockLabel(wall: number): string {
 
 export interface Window {
   start: number;
+  /** Last moment with data: the night's end, or now if the night is still going. */
   end: number;
+  /** Where the night ends on the chart axis, even while it's still in progress. */
+  axisEnd: number;
   label: string;
   inProgress: boolean;
 }
@@ -82,15 +92,24 @@ export function overnightWindow(nowWall: number, startHour: number, endHour: num
   const m = d.getUTCMonth();
   const day = d.getUTCDate();
   const todayStart = Date.UTC(y, m, day, startHour);
+  const length = (((endHour - startHour) % 24) + 24) % 24 || 24;
   if (nowWall >= todayStart) {
-    return { start: todayStart, end: nowWall, label: "Tonight so far", inProgress: true };
+    return {
+      start: todayStart,
+      end: nowWall,
+      axisEnd: todayStart + length * HOUR,
+      label: "Tonight so far",
+      inProgress: true,
+    };
   }
-  const end = Date.UTC(y, m, day, endHour);
+  const start = todayStart - DAY;
+  const axisEnd = start + length * HOUR;
   return {
-    start: todayStart - DAY,
-    end: Math.min(end, nowWall),
+    start,
+    end: Math.min(axisEnd, nowWall),
+    axisEnd,
     label: "Last night",
-    inProgress: nowWall < end,
+    inProgress: nowWall < axisEnd,
   };
 }
 
@@ -185,26 +204,9 @@ export function snowfall(depth: Point[], nowWall: number, liftCloseHour: number)
   };
 }
 
-export interface Bar {
-  hour: number;
-  label: string;
-  mean: number | null;
-  min: number | null;
-}
-
-/** One bar per hour of the window: the average temperature for that hour. */
-export function hourlyBars(temp: Point[], win: Window): Bar[] {
-  const bars: Bar[] = [];
-  for (let h = win.start; h < win.end; h += HOUR) {
-    const vals = temp.filter((p) => p.t >= h && p.t < h + HOUR).map((p) => p.v);
-    bars.push({
-      hour: h,
-      label: hourLabel(h),
-      mean: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
-      min: vals.length ? Math.min(...vals) : null,
-    });
-  }
-  return bars;
+/** Readings inside the window, oldest first. */
+export function pointsIn(pts: Point[], win: Window): Point[] {
+  return within(pts, win.start, win.end).sort((a, b) => a.t - b.t);
 }
 
 /**
@@ -221,9 +223,13 @@ export function hoursAtOrBelow(temp: Point[], win: Window, threshold: number): n
   return Math.round((ms / HOUR) * 4) / 4;
 }
 
+export function lowestPoint(temp: Point[], win: Window): Point | null {
+  const pts = within(temp, win.start, win.end);
+  return pts.length ? pts.reduce((a, b) => (b.v < a.v ? b : a)) : null;
+}
+
 export function lowest(temp: Point[], win: Window): number | null {
-  const vals = within(temp, win.start, win.end).map((p) => p.v);
-  return vals.length ? Math.min(...vals) : null;
+  return lowestPoint(temp, win)?.v ?? null;
 }
 
 export function latest(pts: Point[]): Point | null {
