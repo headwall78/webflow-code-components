@@ -16,5 +16,10 @@ export default declareComponent(OvernightReport, {
     nightStartHour: props.Number({ name: "Night starts (hour, 0–23)", defaultValue: 18, min: 0, max: 23, decimals: 0 }),
     nightEndHour: props.Number({ name: "Night ends (hour, 0–23)", defaultValue: 8, min: 0, max: 23, decimals: 0 }),
     refreshMinutes: props.Number({ name: "Refresh every (minutes)", defaultValue: 10, min: 2, max: 60, decimals: 0 }),
+    backgroundOpacity: props.Number({ name: "Background opacity (%)", defaultValue: 30, min: 0, max: 100, decimals: 0 }),
+  },
+  options: {
+    // Headings pick up the site's h2/h3 typography.
+    applyTagSelectors: true,
   },
 });
