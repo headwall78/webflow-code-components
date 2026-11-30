@@ -254,7 +254,43 @@
   font-style: italic;
 }
 
-/* ---------- crest chart ---------- */
+/* ---------- chart station toggle (matches Hourly Forecast) ---------- */
+
+.ovr__toggle {
+  justify-self: start;
+  display: inline-flex;
+  padding: 4px;
+  background: rgb(var(--ovr-surface-rgb) / var(--ovr-card-alpha, 0.35));
+  -webkit-backdrop-filter: blur(var(--ovr-blur, 12px)) saturate(140%);
+  backdrop-filter: blur(var(--ovr-blur, 12px)) saturate(140%);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 999px;
+}
+
+.ovr__toggle button {
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ovr-muted);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.ovr__toggle button[aria-pressed="true"] {
+  background: var(--ovr-text);
+  color: rgb(var(--ovr-bg-rgb));
+}
+
+.ovr__toggle button:focus-visible {
+  outline: 2px solid var(--ovr-frozen);
+  outline-offset: 2px;
+}
+
+/* ---------- chart header ---------- */
 
 .ovr__chart-head {
   display: flex;
@@ -298,59 +334,59 @@
   line-height: 1.3;
 }
 
-/* ---------- crest line chart ---------- */
+/* ---------- temperature line chart ---------- */
 
-.crest {
+.chart {
   margin: 0;
   padding-right: 2.5rem; /* gutter for the freezing-point label */
 }
 
-.crest__plot {
+.chart__plot {
   position: relative;
   height: 170px;
 }
 
-.crest__svg {
+.chart__svg {
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
 }
 
-.crest__freeze {
+.chart__freeze {
   stroke: var(--ovr-frozen);
   stroke-width: 1;
   stroke-dasharray: 4 4;
   opacity: 0.7;
 }
 
-.crest__area {
+.chart__area {
   fill: var(--ovr-frozen);
   opacity: 0.22;
 }
 
-.crest__line {
+.chart__line {
   fill: none;
   stroke-width: 2.5;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.crest__line--thaw {
+.chart__line--thaw {
   stroke: var(--ovr-thaw);
 }
 
-.crest__line--frozen {
+.chart__line--frozen {
   stroke: var(--ovr-frozen);
 }
 
-.crest__now {
+.chart__now {
   stroke: var(--ovr-muted);
   stroke-width: 1;
   stroke-dasharray: 2 3;
 }
 
-.crest__freeze-label {
+.chart__freeze-label {
   position: absolute;
   left: calc(100% + 0.4rem);
   transform: translateY(-50%);
@@ -361,7 +397,7 @@
 }
 
 /* Low-point marker: a dot with its label above. */
-.crest__low {
+.chart__low {
   position: absolute;
   width: 8px;
   height: 8px;
@@ -371,11 +407,11 @@
   box-shadow: 0 0 0 3px rgb(var(--ovr-bg-rgb) / 0.9);
 }
 
-.crest__low.is-frozen {
+.chart__low.is-frozen {
   background: var(--ovr-frozen);
 }
 
-.crest__low-text {
+.chart__low-text {
   position: absolute;
   bottom: calc(100% + 6px);
   left: 50%;
@@ -389,18 +425,18 @@
   white-space: nowrap;
 }
 
-.crest__low.is-start .crest__low-text {
+.chart__low.is-start .chart__low-text {
   left: 0;
   transform: none;
 }
 
-.crest__low.is-end .crest__low-text {
+.chart__low.is-end .chart__low-text {
   left: auto;
   right: 0;
   transform: none;
 }
 
-.crest__now-label {
+.chart__now-label {
   position: absolute;
   top: -1.1rem;
   transform: translateX(-50%);
@@ -408,13 +444,13 @@
   font-size: 0.6875rem;
 }
 
-.crest__axis {
+.chart__axis {
   position: relative;
   height: 1.25rem;
   margin-top: 0.35rem;
 }
 
-.crest__axis span {
+.chart__axis span {
   position: absolute;
   transform: translateX(-50%);
   color: var(--ovr-muted);
@@ -422,11 +458,11 @@
   white-space: nowrap;
 }
 
-.crest__axis span:first-child {
+.chart__axis span:first-child {
   transform: none;
 }
 
-.crest__axis span:last-child {
+.chart__axis span:last-child {
   transform: translateX(-100%);
 }
 
