@@ -1,0 +1,39 @@
+name: Deploy to Webflow
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "webflow.json"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+# Never run two deploys at once; queue the newer one.
+concurrency:
+  group: webflow-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Share code library
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - name: Deploy code library
+        run: npx webflow devlink import --no-input --skip-update-check
+        env:
+          WEBFLOW_API_TOKEN: ${{ secrets.WEBFLOW_API_TOKEN }}
