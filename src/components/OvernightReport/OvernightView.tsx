@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CrestChart } from "./CrestChart";
+import { TempChart } from "./TempChart";
 import {
   STATIONS,
   type StationKey,
@@ -11,6 +11,7 @@ import {
   latest,
   lowest,
   overnightWindow,
+  precipitation,
   snowfall,
   toWall,
 } from "./overnight";
@@ -31,6 +32,13 @@ export interface OvernightViewProps {
 }
 
 const fmtTemp = (t: number | null) => (t === null ? "—" : `${Math.round(t)}°`);
+const fmtSnow = (n: number | null) => (n === null ? "—" : `+${n}″`);
+const fmtWater = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)}″`);
+
+/** Stations the overnight temperature chart can switch between. */
+const CHART_STATIONS = ["crest", "ovBase"] as const satisfies readonly StationKey[];
+type ChartStation = (typeof CHART_STATIONS)[number];
+const CHART_TABS: Record<ChartStation, string> = { crest: "Sierra Crest", ovBase: "Olympic Valley base" };
 
 /** Renders the report from already-fetched station data. */
 export function OvernightView({
@@ -46,13 +54,15 @@ export function OvernightView({
   liftCloseHour,
   style,
 }: OvernightViewProps) {
+  const [chartKey, setChartKey] = React.useState<ChartStation>("crest");
   const nowWall = toWall(fetchedAt);
   const win = overnightWindow(nowWall, nightStartHour, nightEndHour);
-  const empty: StationSeries = { temp: [], depth: [], speed: [], gust: [], dir: [] };
+  const empty: StationSeries = { temp: [], depth: [], precip: [], speed: [], gust: [], dir: [] };
   const get = (k: StationKey) => data[STATIONS[k].id] ?? empty;
 
   const crest = get("crest");
-  const frozenHours = hoursAtOrBelow(crest.temp, win, freezingPoint);
+  const charted = get(chartKey);
+  const frozenHours = hoursAtOrBelow(charted.temp, win, freezingPoint);
   const baseLow = lowest(get("ovBase").temp, win);
   const crestLow = lowest(crest.temp, win);
   const inversion = baseLow !== null && crestLow !== null && baseLow < crestLow;
@@ -60,10 +70,12 @@ export function OvernightView({
   const wind = { dir: latest(crest.dir), speed: latest(crest.speed), gust: latest(crest.gust) };
   const asOf = latest(crest.temp);
 
+  // Upper mountain first: Gold Coast is the only station with a working snow-depth sensor.
   const snowRows: { side: string; keys: StationKey[] }[] = [
-    { side: "Olympic Valley", keys: ["ovBase", "ovUpper"] },
-    { side: "Alpine", keys: ["alpBase", "alpUpper"] },
+    { side: "Olympic Valley", keys: ["ovUpper", "ovBase"] },
+    { side: "Alpine", keys: ["alpUpper", "alpBase"] },
   ];
+  const closeLabel = hourLabel(Date.UTC(2000, 0, 1, liftCloseHour));
 
   return (
     <section className="ovr" aria-label={`${title}: ${win.label}`} style={style}>
@@ -94,30 +106,43 @@ export function OvernightView({
 
       {/* ---------- New snow ---------- */}
       <div className="ovr__block">
-        <h3 className="ovr__label">New snow</h3>
+        <h3 className="ovr__label">New snow &amp; precipitation</h3>
         <div className="ovr__snow">
           {snowRows.map((row) => (
             <div className="ovr__snow-row" key={row.side}>
               {row.keys.map((k) => {
-                const s = snowfall(get(k).depth, nowWall, liftCloseHour);
+                const series = get(k);
                 const station = STATIONS[k];
-                const inches = (n: number | null) => (n === null ? "—" : `+${n}″`);
+                const snow = snowfall(series.depth, nowWall, liftCloseHour);
+                const water = precipitation(series.precip, nowWall, liftCloseHour);
+                const hasSnow = snow.sinceClose !== null || snow.depth !== null;
+                const hasWater = water.sinceClose !== null;
+                const fresh = hasSnow ? !!snow.sinceClose : hasWater && !!water.sinceClose;
                 return (
-                  <div className={`ovr__tile${s.sinceClose ? " ovr__tile--fresh" : ""}`} key={k}>
+                  <div className={`ovr__tile${fresh ? " ovr__tile--fresh" : ""}`} key={k}>
                     <span className="ovr__tile-name">{station.name}</span>
                     <span className="ovr__tile-elev">{station.elevation}</span>
-                    {s.sinceClose === null && s.depth === null ? (
-                      <span className="ovr__tile-off">Sensor not reporting</span>
-                    ) : (
+                    {hasSnow ? (
                       <>
-                        <span className="ovr__tile-value">{inches(s.sinceClose)}</span>
-                        <span className="ovr__tile-caption">since lifts closed {hourLabel(Date.UTC(2000, 0, 1, liftCloseHour))}</span>
+                        <span className="ovr__tile-value">{fmtSnow(snow.sinceClose)}</span>
+                        <span className="ovr__tile-caption">snow since lifts closed {closeLabel}</span>
                         <dl className="ovr__tile-totals">
-                          <div><dt>24 hr</dt><dd>{inches(s.past24)}</dd></div>
-                          <div><dt>48 hr</dt><dd>{inches(s.past48)}</dd></div>
-                          <div><dt>Depth</dt><dd>{s.depth === null ? "—" : `${s.depth}″`}</dd></div>
+                          <div><dt>24 hr</dt><dd>{fmtSnow(snow.past24)}</dd></div>
+                          <div><dt>48 hr</dt><dd>{fmtSnow(snow.past48)}</dd></div>
+                          <div><dt>Depth</dt><dd>{snow.depth === null ? "—" : `${snow.depth}″`}</dd></div>
                         </dl>
                       </>
+                    ) : hasWater ? (
+                      <>
+                        <span className="ovr__tile-value">{fmtWater(water.sinceClose)}</span>
+                        <span className="ovr__tile-caption">precipitation since lifts closed {closeLabel}</span>
+                        <dl className="ovr__tile-totals">
+                          <div><dt>24 hr</dt><dd>{fmtWater(water.past24)}</dd></div>
+                          <div><dt>48 hr</dt><dd>{fmtWater(water.past48)}</dd></div>
+                        </dl>
+                      </>
+                    ) : (
+                      <span className="ovr__tile-off">No snow or precipitation sensor</span>
                     )}
                   </div>
                 );
@@ -127,11 +152,18 @@ export function OvernightView({
         </div>
       </div>
 
-      {/* ---------- Crest temperature ---------- */}
+      {/* ---------- Overnight temperature ---------- */}
       <div className="ovr__block">
+        <div className="ovr__toggle" role="group" aria-label="Temperature chart station">
+          {CHART_STATIONS.map((k) => (
+            <button key={k} type="button" aria-pressed={k === chartKey} onClick={() => setChartKey(k)}>
+              {CHART_TABS[k]}
+            </button>
+          ))}
+        </div>
         <div className="ovr__chart-head">
           <div>
-            <h3 className="ovr__label">{STATIONS.crest.name} · {STATIONS.crest.elevation}</h3>
+            <h3 className="ovr__label">{STATIONS[chartKey].name} · {STATIONS[chartKey].elevation}</h3>
             <p className="ovr__window">
               Overnight · {clockLabel(win.start)} – {clockLabel(win.axisEnd)}
             </p>
@@ -146,7 +178,7 @@ export function OvernightView({
           </p>
         </div>
 
-        <CrestChart temp={crest.temp} win={win} freezingPoint={freezingPoint} frozenHours={frozenHours} />
+        <TempChart name={STATIONS[chartKey].name} temp={charted.temp} win={win} freezingPoint={freezingPoint} frozenHours={frozenHours} />
 
         <div className="ovr__facts">
           <div className="ovr__fact">

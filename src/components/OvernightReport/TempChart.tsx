@@ -6,7 +6,9 @@ const GAP = 45 * 60_000; // readings further apart than this break the line
 const W = 1000;
 const H = 200;
 
-interface CrestChartProps {
+interface TempChartProps {
+  /** Station name, for the screen-reader summary. */
+  name: string;
   temp: Point[];
   win: Window;
   freezingPoint: number;
@@ -31,7 +33,7 @@ function edgeClass(px: number): string {
   return "";
 }
 
-export function CrestChart({ temp, win, freezingPoint, frozenHours }: CrestChartProps) {
+export function TempChart({ name, temp, win, freezingPoint, frozenHours }: TempChartProps) {
   const id = React.useId().replace(/[^a-zA-Z0-9]/g, "");
   const pts = pointsIn(temp, win);
   const low = lowestPoint(temp, win);
@@ -65,13 +67,13 @@ export function CrestChart({ temp, win, freezingPoint, frozenHours }: CrestChart
 
   const range = `${clockLabel(win.start)} – ${win.inProgress ? "now" : clockLabel(win.axisEnd)}`;
   const summary =
-    `Crest temperature from ${range}. ${frozenHours} hours at or below ${freezingPoint} degrees.` +
+    `${name} temperature from ${range}. ${frozenHours} hours at or below ${freezingPoint} degrees.` +
     (low ? ` Low ${Math.round(low.v)} degrees at ${clockLabel(low.t)}.` : "");
 
   return (
-    <figure className="crest" aria-label={summary}>
-      <div className="crest__plot">
-        <svg className="crest__svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+    <figure className="chart" aria-label={summary}>
+      <div className="chart__plot">
+        <svg className="chart__svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <clipPath id={`${id}-above`}>
               <rect x="0" y="0" width={W} height={fy} />
@@ -80,36 +82,36 @@ export function CrestChart({ temp, win, freezingPoint, frozenHours }: CrestChart
               <rect x="0" y={fy} width={W} height={H - fy} />
             </clipPath>
           </defs>
-          <line className="crest__freeze" x1="0" x2={W} y1={fy} y2={fy} vectorEffect="non-scaling-stroke" />
-          <path className="crest__area" d={area} clipPath={`url(#${id}-below)`} />
-          <path className="crest__line crest__line--thaw" d={line} clipPath={`url(#${id}-above)`} vectorEffect="non-scaling-stroke" />
-          <path className="crest__line crest__line--frozen" d={line} clipPath={`url(#${id}-below)`} vectorEffect="non-scaling-stroke" />
+          <line className="chart__freeze" x1="0" x2={W} y1={fy} y2={fy} vectorEffect="non-scaling-stroke" />
+          <path className="chart__area" d={area} clipPath={`url(#${id}-below)`} />
+          <path className="chart__line chart__line--thaw" d={line} clipPath={`url(#${id}-above)`} vectorEffect="non-scaling-stroke" />
+          <path className="chart__line chart__line--frozen" d={line} clipPath={`url(#${id}-below)`} vectorEffect="non-scaling-stroke" />
           {win.inProgress && (
-            <line className="crest__now" x1={x(win.end)} x2={x(win.end)} y1="0" y2={H} vectorEffect="non-scaling-stroke" />
+            <line className="chart__now" x1={x(win.end)} x2={x(win.end)} y1="0" y2={H} vectorEffect="non-scaling-stroke" />
           )}
         </svg>
 
-        <span className="crest__freeze-label" style={{ top: top(freezingPoint) }}>
+        <span className="chart__freeze-label" style={{ top: top(freezingPoint) }}>
           {freezingPoint}°
         </span>
         {low && (
           <span
-            className={`crest__low${edgeClass(x(low.t))}${low.v <= freezingPoint ? " is-frozen" : ""}`}
+            className={`chart__low${edgeClass(x(low.t))}${low.v <= freezingPoint ? " is-frozen" : ""}`}
             style={{ left: left(low.t), top: top(low.v) }}
           >
-            <span className="crest__low-text">
+            <span className="chart__low-text">
               Low {Math.round(low.v)}° · {shortTime(low.t)}
             </span>
           </span>
         )}
         {win.inProgress && (
-          <span className="crest__now-label" style={{ left: left(win.end) }}>
+          <span className="chart__now-label" style={{ left: left(win.end) }}>
             now
           </span>
         )}
       </div>
 
-      <div className="crest__axis" aria-hidden="true">
+      <div className="chart__axis" aria-hidden="true">
         {ticks.map((t) => (
           <span key={t} style={{ left: left(t) }}>
             {hourLabel(t)}

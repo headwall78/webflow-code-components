@@ -24,6 +24,8 @@ export interface Point {
 export interface StationSeries {
   temp: Point[];
   depth: Point[];
+  /** Precipitation (water) in each 15-minute interval, inches. */
+  precip: Point[];
   speed: Point[];
   gust: Point[];
   dir: Point[];
@@ -106,6 +108,7 @@ export function parseSynoptic(json: SynopticResponse): Record<string, StationSer
     result[s.STID] = {
       temp: seriesFor(s.OBSERVATIONS, "air_temp", times),
       depth: seriesFor(s.OBSERVATIONS, "snow_depth", times),
+      precip: seriesFor(s.OBSERVATIONS, "precip_accum_fifteen_minute", times),
       speed: seriesFor(s.OBSERVATIONS, "wind_speed", times),
       gust: seriesFor(s.OBSERVATIONS, "wind_gust", times),
       dir: seriesFor(s.OBSERVATIONS, "wind_direction", times),
@@ -167,6 +170,31 @@ export function snowfall(depth: Point[], nowWall: number, liftCloseHour: number)
   };
 }
 
+export interface Precipitation {
+  sinceClose: number | null;
+  past24: number | null;
+  past48: number | null;
+}
+
+/**
+ * Total precipitation (melted water, inches) after `from` up to `to`, from
+ * 15-minute accumulations. Returns null when the gauge has no readings at
+ * all, so a missing gauge isn't shown as a dry night.
+ */
+export function precipBetween(precip: Point[], from: number, to: number): number | null {
+  if (!precip.length) return null;
+  const total = precip.filter((p) => p.t > from && p.t <= to).reduce((sum, p) => sum + p.v, 0);
+  return Math.round(total * 100) / 100;
+}
+
+export function precipitation(precip: Point[], nowWall: number, liftCloseHour: number): Precipitation {
+  return {
+    sinceClose: precipBetween(precip, lastLiftClose(nowWall, liftCloseHour), nowWall),
+    past24: precipBetween(precip, nowWall - DAY, nowWall),
+    past48: precipBetween(precip, nowWall - 2 * DAY, nowWall),
+  };
+}
+
 /** Readings inside the window, oldest first. */
 export function pointsIn(pts: Point[], win: Window): Point[] {
   return within(pts, win.start, win.end).sort((a, b) => a.t - b.t);
@@ -203,7 +231,7 @@ export function synopticUrl(token: string): string {
   const ids = Object.values(STATIONS).map((s) => s.id).join(",");
   const params = new URLSearchParams({
     stid: ids,
-    vars: "air_temp,snow_depth,wind_speed,wind_gust,wind_direction",
+    vars: "air_temp,snow_depth,precip_accum_fifteen_minute,wind_speed,wind_gust,wind_direction",
     units: "english",
     recent: "3000", // last 50 hours: covers the 48-hour snow total plus a margin
     token,
