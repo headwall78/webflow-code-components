@@ -30,7 +30,8 @@
   border: 1px solid var(--ovr-line);
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.08);
-  font-family: inherit;
+  /* Site font variable (Webflow Variables → "Body font"); falls back to inheritance. */
+  font-family: var(--body-font, inherit);
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
 }
@@ -41,10 +42,7 @@
   box-sizing: inherit;
 }
 
-/*
-  applyTagSelectors brings in the site's tag styles. Headings keep them;
-  body text instead inherits from the element wrapping the component.
-*/
+/* Site tag styles apply to headings only; body text follows .ovr. */
 .ovr p,
 .ovr dl,
 .ovr dd,
