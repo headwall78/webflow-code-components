@@ -27,6 +27,7 @@ export interface OvernightReportProps {
   nightEndHour?: number;
   liftCloseHour?: number;
   refreshMinutes?: number;
+  backgroundOpacity?: number;
 }
 
 type State =
@@ -85,26 +86,30 @@ export function OvernightReport({
   nightEndHour = 8,
   liftCloseHour = 16,
   refreshMinutes = 10,
+  backgroundOpacity = 30,
 }: OvernightReportProps) {
   const state = useSynoptic(token.trim(), refreshMinutes);
+  const surface = {
+    "--ovr-bg-alpha": Math.min(100, Math.max(0, backgroundOpacity)) / 100,
+  } as React.CSSProperties;
 
   if (!token.trim()) {
     return (
-      <section className="ovr ovr--message">
+      <section className="ovr ovr--message" style={surface}>
         <p>Add a Synoptic public token in this component's settings to load station data.</p>
       </section>
     );
   }
   if (state.status === "loading") {
     return (
-      <section className="ovr ovr--message" aria-busy="true">
+      <section className="ovr ovr--message" aria-busy="true" style={surface}>
         <p>Reading the stations…</p>
       </section>
     );
   }
   if (state.status === "error") {
     return (
-      <section className="ovr ovr--message" role="alert">
+      <section className="ovr ovr--message" role="alert" style={surface}>
         <p>Station data unavailable: {state.message}</p>
       </section>
     );
@@ -138,7 +143,7 @@ export function OvernightReport({
   ];
 
   return (
-    <section className="ovr" aria-label={`${title}: ${win.label}`}>
+    <section className="ovr" aria-label={`${title}: ${win.label}`} style={surface}>
       <header className="ovr__head">
         <h2 className="ovr__title">{title}</h2>
         <p className="ovr__meta">
