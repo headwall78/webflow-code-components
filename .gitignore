@@ -9,3 +9,6 @@ dist/
 
 .DS_Store
 *.log
+
+# local editor/agent notes
+CLAUDE.md
