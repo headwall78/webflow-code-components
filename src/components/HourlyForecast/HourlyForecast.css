@@ -1,0 +1,350 @@
+/*
+  Same colour system as Overnight Report:
+    --fc-frozen  cold / snow
+    --fc-thaw    warm / rain
+    --fc-alert   act on it (east wind)
+*/
+:host,
+.fc {
+  --fc-bg-rgb: 18 22 25;
+  --fc-surface-rgb: 26 32 37;
+  --fc-text: #e9eef2;
+  --fc-muted: #8c98a3;
+  --fc-frozen: #6cc4ff;
+  --fc-thaw: #f2a65a;
+  --fc-snow: #38eda4;
+  --fc-alert: #d62539;
+}
+
+.fc {
+  box-sizing: border-box;
+  display: grid;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  background: rgb(var(--fc-bg-rgb) / var(--fc-bg-alpha, 0.3));
+  color: var(--fc-text);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.08);
+  font-family: var(--body-font, inherit);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.fc *,
+.fc *::before,
+.fc *::after {
+  box-sizing: inherit;
+}
+
+/* Site tag styles apply to headings only; body text follows .fc. */
+.fc p,
+.fc dl,
+.fc dd,
+.fc dt,
+.fc ol,
+.fc li {
+  font-family: inherit;
+  line-height: inherit;
+}
+
+/* ---------- glass surface ---------- */
+
+.fc__hour,
+.fc__toggle,
+.fc__refresh,
+.fc__nav {
+  background: rgb(var(--fc-surface-rgb) / var(--fc-card-alpha, 0.35));
+  -webkit-backdrop-filter: blur(var(--fc-blur, 12px)) saturate(140%);
+  backdrop-filter: blur(var(--fc-blur, 12px)) saturate(140%);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/* ---------- header ---------- */
+
+.fc__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.fc__title {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  letter-spacing: -0.02em;
+}
+
+.fc__status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.fc__meta {
+  margin: 0;
+  color: var(--fc-muted);
+  font-size: 0.875rem;
+}
+
+.fc button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fc button:focus-visible {
+  outline: 2px solid var(--fc-frozen);
+  outline-offset: 2px;
+}
+
+.fc__refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.fc__refresh:disabled {
+  cursor: progress;
+  color: var(--fc-muted);
+}
+
+.fc__refresh-icon {
+  display: inline-block;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.fc__refresh.is-loading .fc__refresh-icon {
+  animation: fc-spin 0.9s linear infinite;
+}
+
+@keyframes fc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- side toggle ---------- */
+
+.fc__toggle {
+  justify-self: start;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.fc__toggle button {
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fc-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.fc__toggle button[aria-pressed="true"] {
+  background: var(--fc-text);
+  color: rgb(var(--fc-bg-rgb));
+}
+
+/* ---------- alerts ---------- */
+
+.fc__alerts {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.fc__alert {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.9375rem;
+}
+
+.fc__alert--wind {
+  border: 1px solid var(--fc-alert);
+  background: color-mix(in srgb, var(--fc-alert) 18%, transparent);
+}
+
+.fc__alert--rain {
+  border: 1px solid var(--fc-thaw);
+  background: color-mix(in srgb, var(--fc-thaw) 14%, transparent);
+}
+
+.fc__note {
+  margin: 0;
+  color: var(--fc-muted);
+  font-size: 0.875rem;
+}
+
+/* ---------- ski-day summary ---------- */
+
+.fc__day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+}
+
+.fc__label {
+  margin: 0;
+  color: var(--fc-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fc__day-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+}
+
+.fc__day-facts div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.fc__day-facts dt {
+  color: var(--fc-muted);
+  font-size: 0.8125rem;
+}
+
+.fc__day-facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* ---------- hour strip ---------- */
+
+.fc__strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fc__hours {
+  display: flex;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.25rem 0 0.75rem;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}
+
+.fc__hour {
+  flex: 0 0 7.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.85rem 0.8rem;
+  border-radius: 10px;
+  scroll-snap-align: start;
+}
+
+.fc__hour.is-ski {
+  border-color: rgb(255 255 255 / 0.22);
+}
+
+.fc__hour.is-now {
+  border-color: var(--fc-frozen);
+}
+
+.fc__hour-time {
+  color: var(--fc-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.fc__hour.is-ski .fc__hour-time {
+  color: var(--fc-text);
+}
+
+.fc__hour-temp {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.fc__hour-summary {
+  min-height: 2.5em;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.fc__hour-row {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.fc__hour-key {
+  color: var(--fc-muted);
+}
+
+.fc__hour-wind small {
+  color: var(--fc-muted);
+  font-weight: 600;
+}
+
+.fc__hour-snow {
+  color: var(--fc-snow);
+}
+
+.fc__arrow {
+  display: inline-block;
+  margin-right: 0.25rem;
+  color: var(--fc-frozen);
+}
+
+.fc__nav {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.fc__foot {
+  margin: 0;
+  color: var(--fc-muted);
+  font-size: 0.75rem;
+}
+
+/* Touch screens swipe; arrow buttons are for mouse users. */
+@media (hover: none) {
+  .fc__strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fc__nav {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc__refresh.is-loading .fc__refresh-icon {
+    animation: none;
+  }
+}
