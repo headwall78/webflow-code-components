@@ -28,52 +28,81 @@ export interface OvernightReportProps {
   liftCloseHour?: number;
   refreshMinutes?: number;
   backgroundOpacity?: number;
+  cardOpacity?: number;
+  glassBlur?: number;
 }
 
-type State =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; data: Record<string, StationSeries>; fetchedAt: number };
+interface SynopticState {
+  data: Record<string, StationSeries> | null;
+  fetchedAt: number | null;
+  error: string | null;
+  loading: boolean;
+}
 
 /**
- * Fetches every station in ONE request. Why: the Synoptic open-access plan
- * allows one request at a time, so separate requests per card could fail.
+ * Fetches every station in one request (the Synoptic open-access plan allows
+ * one concurrent request). Timer, tab-visibility and manual refreshes all go
+ * through the same guarded load, and a failed refresh keeps the last good data.
  */
-function useSynoptic(token: string, refreshMinutes: number): State {
-  const [state, setState] = React.useState<State>({ status: "loading" });
+function useSynoptic(token: string, refreshMinutes: number) {
+  const [state, setState] = React.useState<SynopticState>({
+    data: null,
+    fetchedAt: null,
+    error: null,
+    loading: true,
+  });
+  const loadRef = React.useRef<() => void>(() => {});
 
   React.useEffect(() => {
     if (!token) return;
     let cancelled = false;
+    let inFlight = false;
+    let lastLoad = 0;
     const controller = new AbortController();
 
     async function load() {
+      if (inFlight) return;
+      inFlight = true;
+      lastLoad = Date.now();
+      setState((s) => ({ ...s, loading: true }));
       try {
         const res = await fetch(synopticUrl(token), { signal: controller.signal });
         const json = (await res.json()) as SynopticResponse;
         if (cancelled) return;
         if (json.SUMMARY?.RESPONSE_CODE !== 1) {
-          setState({ status: "error", message: json.SUMMARY?.RESPONSE_MESSAGE ?? "Unknown error" });
+          const message = json.SUMMARY?.RESPONSE_MESSAGE ?? "Unknown error";
+          setState((s) => ({ ...s, error: message, loading: false }));
           return;
         }
-        setState({ status: "ready", data: parseSynoptic(json), fetchedAt: Date.now() });
+        setState({ data: parseSynoptic(json), fetchedAt: Date.now(), error: null, loading: false });
       } catch (err) {
         if (!cancelled && (err as Error).name !== "AbortError") {
-          setState({ status: "error", message: "Couldn't reach the weather stations." });
+          setState((s) => ({ ...s, error: "Couldn't reach the weather stations.", loading: false }));
         }
+      } finally {
+        inFlight = false;
       }
     }
 
+    // Mobile browsers pause timers in background tabs; refresh on return.
+    function onVisible() {
+      if (document.visibilityState === "visible" && Date.now() - lastLoad > 60_000) load();
+    }
+
+    loadRef.current = load;
     load();
     const id = window.setInterval(load, Math.max(2, refreshMinutes) * 60_000);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       controller.abort();
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [token, refreshMinutes]);
 
-  return state;
+  const refresh = React.useCallback(() => loadRef.current(), []);
+  return { ...state, refresh };
 }
 
 const fmtTemp = (t: number | null) => (t === null ? "—" : `${Math.round(t)}°`);
@@ -85,12 +114,17 @@ export function OvernightReport({
   nightStartHour = 18,
   nightEndHour = 8,
   liftCloseHour = 16,
-  refreshMinutes = 10,
+  refreshMinutes = 5,
   backgroundOpacity = 30,
+  cardOpacity = 35,
+  glassBlur = 12,
 }: OvernightReportProps) {
   const state = useSynoptic(token.trim(), refreshMinutes);
+  const fraction = (pct: number) => Math.min(100, Math.max(0, pct)) / 100;
   const surface = {
-    "--ovr-bg-alpha": Math.min(100, Math.max(0, backgroundOpacity)) / 100,
+    "--ovr-bg-alpha": fraction(backgroundOpacity),
+    "--ovr-card-alpha": fraction(cardOpacity),
+    "--ovr-blur": `${Math.max(0, glassBlur)}px`,
   } as React.CSSProperties;
 
   if (!token.trim()) {
@@ -100,22 +134,15 @@ export function OvernightReport({
       </section>
     );
   }
-  if (state.status === "loading") {
+  if (!state.data || state.fetchedAt === null) {
     return (
-      <section className="ovr ovr--message" aria-busy="true" style={surface}>
-        <p>Reading the stations…</p>
-      </section>
-    );
-  }
-  if (state.status === "error") {
-    return (
-      <section className="ovr ovr--message" role="alert" style={surface}>
-        <p>Station data unavailable: {state.message}</p>
+      <section className="ovr ovr--message" role={state.error ? "alert" : undefined} aria-busy={state.loading} style={surface}>
+        <p>{state.error ? `Station data unavailable: ${state.error}` : "Reading the stations…"}</p>
       </section>
     );
   }
 
-  const { data, fetchedAt } = state;
+  const { data, fetchedAt, loading, error, refresh } = state;
   const nowWall = toWall(fetchedAt);
   const win = overnightWindow(nowWall, nightStartHour, nightEndHour);
   const empty: StationSeries = { temp: [], depth: [], speed: [], gust: [], dir: [] };
@@ -146,10 +173,27 @@ export function OvernightReport({
     <section className="ovr" aria-label={`${title}: ${win.label}`} style={surface}>
       <header className="ovr__head">
         <h2 className="ovr__title">{title}</h2>
-        <p className="ovr__meta">
-          {win.label} · {clockLabel(win.start)} – {win.inProgress ? "now" : clockLabel(win.end)}
-          {asOf && <> · as of {clockLabel(asOf.t)}</>}
-        </p>
+        <div className="ovr__status">
+          <p className="ovr__meta">
+            {win.label} · {clockLabel(win.start)} – {win.inProgress ? "now" : clockLabel(win.end)}
+            {asOf && <> · as of {clockLabel(asOf.t)}</>}
+          </p>
+          <button
+            type="button"
+            className={`ovr__refresh${loading ? " is-loading" : ""}`}
+            onClick={refresh}
+            disabled={loading}
+            aria-label={loading ? "Refreshing station data" : "Refresh station data"}
+          >
+            <span className="ovr__refresh-icon" aria-hidden="true">↻</span>
+            <span className="ovr__refresh-text">{loading ? "Refreshing" : "Refresh"}</span>
+          </button>
+        </div>
+        {error && (
+          <p className="ovr__stale" role="status">
+            Couldn't refresh ({error.replace(/\.$/, "")}). Showing data from {clockLabel(toWall(fetchedAt))}.
+          </p>
+        )}
       </header>
 
       {/* ---------- New snow ---------- */}

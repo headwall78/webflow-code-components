@@ -15,8 +15,10 @@ export default declareComponent(OvernightReport, {
     liftCloseHour: props.Number({ name: "Lifts close (hour, 0–23)", defaultValue: 16, min: 0, max: 23, decimals: 0 }),
     nightStartHour: props.Number({ name: "Night starts (hour, 0–23)", defaultValue: 18, min: 0, max: 23, decimals: 0 }),
     nightEndHour: props.Number({ name: "Night ends (hour, 0–23)", defaultValue: 8, min: 0, max: 23, decimals: 0 }),
-    refreshMinutes: props.Number({ name: "Refresh every (minutes)", defaultValue: 10, min: 2, max: 60, decimals: 0 }),
+    refreshMinutes: props.Number({ name: "Refresh every (minutes)", defaultValue: 5, min: 2, max: 60, decimals: 0 }),
     backgroundOpacity: props.Number({ name: "Background opacity (%)", defaultValue: 30, min: 0, max: 100, decimals: 0 }),
+    cardOpacity: props.Number({ name: "Card opacity (%)", defaultValue: 35, min: 0, max: 100, decimals: 0 }),
+    glassBlur: props.Number({ name: "Glass blur (px)", defaultValue: 12, min: 0, max: 40, decimals: 0 }),
   },
   options: {
     // Headings pick up the site's h2/h3 typography.
