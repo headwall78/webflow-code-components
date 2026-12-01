@@ -11,6 +11,7 @@ export const STATIONS = {
   alpBase: { id: "RHBAM", name: "Alpine · Roundhouse base", elevation: "6,950′" },
   alpUpper: { id: "SUMAM", name: "Alpine · Ward Peak", elevation: "8,643′" },
   crest: { id: "SIBSV", name: "Sierra Crest (Siberia)", elevation: "8,700′" },
+  scott: { id: "SCTAM", name: "Alpine · Scott Peak", elevation: "8,120′" },
 } as const;
 
 export type StationKey = keyof typeof STATIONS;
