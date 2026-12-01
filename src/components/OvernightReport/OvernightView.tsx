@@ -6,6 +6,7 @@ import {
   type StationSeries,
   cardinal,
   clockLabel,
+  directionIsUsable,
   hourLabel,
   hoursAtOrBelow,
   latest,
@@ -40,6 +41,43 @@ const CHART_STATIONS = ["crest", "ovBase"] as const satisfies readonly StationKe
 type ChartStation = (typeof CHART_STATIONS)[number];
 const CHART_TABS: Record<ChartStation, string> = { crest: "Sierra Crest", ovBase: "Olympic Valley base" };
 
+interface Wind {
+  dir: { v: number } | null;
+  speed: { v: number } | null;
+  gust: { v: number } | null;
+}
+
+/** Latest wind for one station. `optional` drops the card when the station reports no wind speed. */
+function WindFact({ label, wind, optional = false }: { label: string; wind: Wind; optional?: boolean }) {
+  if (optional && !wind.speed) return null;
+  return (
+    <div className="ovr__fact">
+      <span className="ovr__fact-label">{label}</span>
+      <span className="ovr__fact-value">
+        {wind.speed ? (
+          <>
+            {wind.dir && (
+              <span
+                className="ovr__arrow"
+                aria-hidden="true"
+                // Arrow points where the wind is blowing TO: opposite of where it comes from.
+                style={{ transform: `rotate(${wind.dir.v + 180}deg)` }}
+              >
+                ↑
+              </span>
+            )}
+            {wind.dir && `${cardinal(wind.dir.v)} `}
+            {Math.round(wind.speed.v)}
+            {wind.gust && <small> g{Math.round(wind.gust.v)}</small>}
+          </>
+        ) : (
+          "—"
+        )}
+      </span>
+    </div>
+  );
+}
+
 /** Renders the report from already-fetched station data. */
 export function OvernightView({
   data,
@@ -67,14 +105,17 @@ export function OvernightView({
   const crestLow = lowest(crest.temp, win);
   const inversion = baseLow !== null && crestLow !== null && baseLow < crestLow;
 
-  const wind = { dir: latest(crest.dir), speed: latest(crest.speed), gust: latest(crest.gust) };
+  const windOf = (series: StationSeries) => ({
+    dir: directionIsUsable(series.dir) ? latest(series.dir) : null,
+    speed: latest(series.speed),
+    gust: latest(series.gust),
+  });
+  const wind = windOf(crest);
+  const wardWind = windOf(get("alpUpper"));
   const asOf = latest(crest.temp);
 
   // Upper mountain first: Gold Coast is the only station with a working snow-depth sensor.
-  const snowRows: { side: string; keys: StationKey[] }[] = [
-    { side: "Olympic Valley", keys: ["ovUpper", "ovBase"] },
-    { side: "Alpine", keys: ["alpUpper", "alpBase"] },
-  ];
+  const tileStations: StationKey[] = ["ovUpper", "ovBase", "alpUpper", "alpBase"];
   const closeLabel = hourLabel(Date.UTC(2000, 0, 1, liftCloseHour));
 
   return (
@@ -108,47 +149,43 @@ export function OvernightView({
       <div className="ovr__block">
         <h3 className="ovr__label">New snow &amp; precipitation</h3>
         <div className="ovr__snow">
-          {snowRows.map((row) => (
-            <div className="ovr__snow-row" key={row.side}>
-              {row.keys.map((k) => {
-                const series = get(k);
-                const station = STATIONS[k];
-                const snow = snowfall(series.depth, nowWall, liftCloseHour);
-                const water = precipitation(series.precip, nowWall, liftCloseHour);
-                const hasSnow = snow.sinceClose !== null || snow.depth !== null;
-                const hasWater = water.sinceClose !== null;
-                const fresh = hasSnow ? !!snow.sinceClose : hasWater && !!water.sinceClose;
-                return (
-                  <div className={`ovr__tile${fresh ? " ovr__tile--fresh" : ""}`} key={k}>
-                    <span className="ovr__tile-name">{station.name}</span>
-                    <span className="ovr__tile-elev">{station.elevation}</span>
-                    {hasSnow ? (
-                      <>
-                        <span className="ovr__tile-value">{fmtSnow(snow.sinceClose)}</span>
-                        <span className="ovr__tile-caption">snow since lifts closed {closeLabel}</span>
-                        <dl className="ovr__tile-totals">
-                          <div><dt>24 hr</dt><dd>{fmtSnow(snow.past24)}</dd></div>
-                          <div><dt>48 hr</dt><dd>{fmtSnow(snow.past48)}</dd></div>
-                          <div><dt>Depth</dt><dd>{snow.depth === null ? "—" : `${snow.depth}″`}</dd></div>
-                        </dl>
-                      </>
-                    ) : hasWater ? (
-                      <>
-                        <span className="ovr__tile-value">{fmtWater(water.sinceClose)}</span>
-                        <span className="ovr__tile-caption">precipitation since lifts closed {closeLabel}</span>
-                        <dl className="ovr__tile-totals">
-                          <div><dt>24 hr</dt><dd>{fmtWater(water.past24)}</dd></div>
-                          <div><dt>48 hr</dt><dd>{fmtWater(water.past48)}</dd></div>
-                        </dl>
-                      </>
-                    ) : (
-                      <span className="ovr__tile-off">No snow or precipitation sensor</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+          {tileStations.map((k) => {
+            const series = get(k);
+            // A station with neither snow nor precipitation data has nothing to show here.
+            if (!series.depth.length && !series.precip.length) return null;
+            const station = STATIONS[k];
+            const snow = snowfall(series.depth, nowWall, liftCloseHour);
+            const water = precipitation(series.precip, nowWall, liftCloseHour);
+            const hasSnow = snow.sinceClose !== null || snow.depth !== null;
+            const hasWater = water.sinceClose !== null;
+            const fresh = hasSnow ? !!snow.sinceClose : hasWater && !!water.sinceClose;
+            return (
+              <div className={`ovr__tile${fresh ? " ovr__tile--fresh" : ""}`} key={k}>
+                <span className="ovr__tile-name">{station.name}</span>
+                <span className="ovr__tile-elev">{station.elevation}</span>
+                {hasSnow ? (
+                  <>
+                    <span className="ovr__tile-value">{fmtSnow(snow.sinceClose)}</span>
+                    <span className="ovr__tile-caption">snow since lifts closed {closeLabel}</span>
+                    <dl className="ovr__tile-totals">
+                      <div><dt>24 hr</dt><dd>{fmtSnow(snow.past24)}</dd></div>
+                      <div><dt>48 hr</dt><dd>{fmtSnow(snow.past48)}</dd></div>
+                      <div><dt>Depth</dt><dd>{snow.depth === null ? "—" : `${snow.depth}″`}</dd></div>
+                    </dl>
+                  </>
+                ) : hasWater ? (
+                  <>
+                    <span className="ovr__tile-value">{fmtWater(water.sinceClose)}</span>
+                    <span className="ovr__tile-caption">precipitation since lifts closed {closeLabel}</span>
+                    <dl className="ovr__tile-totals">
+                      <div><dt>24 hr</dt><dd>{fmtWater(water.past24)}</dd></div>
+                      <div><dt>48 hr</dt><dd>{fmtWater(water.past48)}</dd></div>
+                    </dl>
+                  </>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -189,27 +226,8 @@ export function OvernightView({
             <span className="ovr__fact-label">Overnight low · crest 8,700′</span>
             <span className="ovr__fact-value">{fmtTemp(crestLow)}</span>
           </div>
-          <div className="ovr__fact">
-            <span className="ovr__fact-label">Crest wind now</span>
-            <span className="ovr__fact-value">
-              {wind.dir && wind.speed ? (
-                <>
-                  <span
-                    className="ovr__arrow"
-                    aria-hidden="true"
-                    // Arrow points where the wind is blowing TO: opposite of where it comes from.
-                    style={{ transform: `rotate(${wind.dir.v + 180}deg)` }}
-                  >
-                    ↑
-                  </span>
-                  {cardinal(wind.dir.v)} {Math.round(wind.speed.v)}
-                  {wind.gust && <small> g{Math.round(wind.gust.v)}</small>}
-                </>
-              ) : (
-                "—"
-              )}
-            </span>
-          </div>
+          <WindFact label="Crest wind now" wind={wind} />
+          <WindFact label="Ward Peak wind now" wind={wardWind} optional />
         </div>
         {inversion && (
           <p className="ovr__badge">Inversion: the base got colder than the crest</p>
