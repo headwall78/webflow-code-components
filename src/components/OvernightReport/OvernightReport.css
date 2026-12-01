@@ -21,6 +21,8 @@
 }
 
 .ovr {
+  /* Layout responds to this component's width (see the container query at the end). */
+  container: ovr / inline-size;
   box-sizing: border-box;
   display: grid;
   gap: 1.75rem;
@@ -162,14 +164,10 @@
 
 /* ---------- snow tiles ---------- */
 
+/* As many tiles per row as fit; stations with no sensor aren't rendered. */
 .ovr__snow {
   display: grid;
-  gap: 0.75rem;
-}
-
-.ovr__snow-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
   gap: 0.75rem;
 }
 
@@ -245,13 +243,6 @@
 .ovr__tile-totals dd {
   margin: 0;
   font-weight: 700;
-}
-
-.ovr__tile-off {
-  margin-top: 0.5rem;
-  color: var(--ovr-muted);
-  font-size: 0.875rem;
-  font-style: italic;
 }
 
 /* ---------- chart station toggle (matches Hourly Forecast) ---------- */
@@ -470,7 +461,7 @@
 
 .ovr__facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: 0.75rem;
 }
 
@@ -514,17 +505,61 @@
   font-weight: 600;
 }
 
-/* ---------- small screens (your phone at 6am) ---------- */
+/* ---------- narrow layouts ---------- */
 
-@media (max-width: 560px) {
+/* Touch screens: 44px minimum tap targets. */
+@media (pointer: coarse) {
+  .ovr__refresh,
+  .ovr__toggle button {
+    min-height: 2.75rem;
+  }
+}
+
+/* Responds to the component's own width, so it also stacks in a narrow column on desktop. */
+@container ovr (max-width: 600px) {
+  .ovr__head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ovr__status {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  /* One card per row. */
+  .ovr__snow,
   .ovr__facts {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .ovr__tile {
-    padding: 0.75rem;
+    padding: 0.875rem 1rem;
   }
   .ovr__tile-totals {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.5rem;
+  }
+
+  /* Toggle spans the width with equal halves. */
+  .ovr__toggle {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    justify-self: stretch;
+  }
+  .ovr__toggle button {
+    padding-inline: 0.5rem;
+  }
+
+  /* Let the frozen-hours caption drop under the number rather than wrap beside it. */
+  .ovr__frozen {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .ovr__frozen-unit {
+    white-space: nowrap;
+  }
+
+  .chart__plot {
+    height: 140px;
   }
 }

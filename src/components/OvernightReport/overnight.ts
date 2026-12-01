@@ -223,6 +223,15 @@ export function lowest(temp: Point[], win: Window): number | null {
   return lowestPoint(temp, win)?.v ?? null;
 }
 
+/**
+ * False when a wind vane is evidently stuck: a natural direction never reads
+ * exactly 0° for every one of dozens of consecutive readings (Ward Peak's
+ * vane did this for days while its speed and gusts varied normally).
+ */
+export function directionIsUsable(dir: Point[]): boolean {
+  return dir.length < 8 || dir.some((p) => p.v !== 0);
+}
+
 export function latest(pts: Point[]): Point | null {
   return pts.length ? pts.reduce((a, b) => (b.t > a.t ? b : a)) : null;
 }
