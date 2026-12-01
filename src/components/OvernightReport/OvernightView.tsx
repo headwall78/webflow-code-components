@@ -37,9 +37,9 @@ const fmtSnow = (n: number | null) => (n === null ? "—" : `+${n}″`);
 const fmtWater = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)}″`);
 
 /** Stations the overnight temperature chart can switch between. */
-const CHART_STATIONS = ["crest", "ovBase"] as const satisfies readonly StationKey[];
+const CHART_STATIONS = ["crest", "scott", "ovBase"] as const satisfies readonly StationKey[];
 type ChartStation = (typeof CHART_STATIONS)[number];
-const CHART_TABS: Record<ChartStation, string> = { crest: "Sierra Crest", ovBase: "Olympic Valley base" };
+const CHART_TABS: Record<ChartStation, string> = { crest: "Sierra Crest", scott: "Scott Peak", ovBase: "OV base" };
 
 interface Wind {
   dir: { v: number } | null;
