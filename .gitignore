@@ -7,6 +7,10 @@ dist/
 # secrets — the Webflow CLI may store a login token here
 .env*
 
+# Playwright output (screenshots land in test-results/screenshots/)
+test-results/
+playwright-report/
+
 .DS_Store
 *.log
 

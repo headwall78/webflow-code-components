@@ -5,18 +5,30 @@
   "scripts": {
     "bundle": "webflow devlink bundle --public-path http://localhost:4000/",
     "deploy": "webflow devlink import",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "preview": "vite preview/ --port 5199 --strictPort",
+    "test:e2e": "playwright test",
+    "check": "npm run typecheck && npm test && npm run test:e2e && npm run bundle"
   },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@webflow/data-types": "^2.11.0",
     "@webflow/react": "^2.11.0",
     "@webflow/webflow-cli": "^2.18.0",
-    "typescript": "^5.9.3"
+    "jsdom": "^29.1.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
