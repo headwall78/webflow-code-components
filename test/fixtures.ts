@@ -2,8 +2,6 @@
 // the Playwright check. Everything is built relative to `now`, so the
 // components always see a fresh forecast and a full night of readings.
 
-import type { SynopticResponse } from "../src/components/OvernightReport/overnight";
-
 const HOUR = 3_600_000;
 const QUARTER = 15 * 60_000;
 
@@ -53,32 +51,64 @@ export function nwsGrid(now = Date.now(), hours = 48) {
   };
 }
 
-const STATION_IDS = ["OVBOW", "SQWC1", "RHBAM", "SUMAM", "SIBSV", "SCTAM"];
+const NWS_STATION_IDS = ["SIBSV", "SCTAM", "OVBOW", "RHBAM", "SUMAM"];
+const nwsValue = (unitCode: string, value: number | null) => ({ unitCode, value, qualityControl: "V" });
 
-/** Synoptic /v2/stations/timeseries for every station, 50 hours of 15-minute readings. */
-export function synoptic(now = Date.now()): SynopticResponse {
+/**
+ * NWS /stations/{id}/observations: 50 hours of 15-minute readings, newest
+ * first like the real API, in the API's own units (°C, km/h).
+ */
+export function nwsObservations(stationId: string, now = Date.now()) {
+  const s = Math.max(0, NWS_STATION_IDS.indexOf(stationId));
   const end = Math.floor(now / QUARTER) * QUARTER;
   const count = 50 * 4;
-  const times = Array.from({ length: count }, (_, i) => end - (count - 1 - i) * QUARTER);
   return {
-    SUMMARY: { RESPONSE_CODE: 1, RESPONSE_MESSAGE: "OK" },
-    STATION: STATION_IDS.map((STID, s) => ({
-      STID,
-      OBSERVATIONS: {
-        date_time: times.map(iso),
-        air_temp_set_1: times.map((_, i) => 26 + s + 6 * Math.sin(i / 16)),
-        snow_depth_set_1: times.map((_, i) => 40 + Math.floor(i / 20)),
-        precip_accum_fifteen_minute_set_1: times.map((_, i) => (i % 3 === 0 ? 0.01 : 0)),
-        wind_speed_set_1: times.map((_, i) => 10 + (i % 10)),
-        wind_gust_set_1: times.map((_, i) => 20 + (i % 15)),
-        wind_direction_set_1: times.map((_, i) => 200 + (i % 40)),
-      },
-    })),
+    features: Array.from({ length: count }, (_, k) => {
+      const i = count - 1 - k;
+      const fahrenheit = 26 + s + 6 * Math.sin(i / 16);
+      return {
+        properties: {
+          timestamp: iso(end - k * QUARTER),
+          temperature: nwsValue("wmoUnit:degC", ((fahrenheit - 32) * 5) / 9),
+          windSpeed: nwsValue("wmoUnit:km_h-1", (10 + (i % 10)) * 1.609344),
+          windGust: nwsValue("wmoUnit:km_h-1", (20 + (i % 15)) * 1.609344),
+          windDirection: nwsValue("wmoUnit:degree_(angle)", 200 + (i % 40)),
+        },
+      };
+    }),
   };
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** AWDB dates are Pacific Standard Time (UTC−8) all year, without an offset. */
+export function pstString(ms: number): string {
+  const d = new Date(ms - 8 * HOUR);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** USDA AWDB hourly snow depth and precipitation for the Gold Coast SNOTEL, 50 hours. */
+export function awdb(now = Date.now()) {
+  const end = Math.floor(now / HOUR) * HOUR;
+  const count = 50;
+  const times = Array.from({ length: count }, (_, i) => end - (count - 1 - i) * HOUR);
+  const element = (elementCode: string, value: (i: number) => number) => ({
+    stationElement: { elementCode, storedUnitCode: "in" },
+    values: times.map((t, i) => ({ date: pstString(t), value: value(i) })),
+  });
+  return [
+    {
+      stationTriplet: "784:CA:SNTL",
+      data: [
+        element("SNWD", (i) => 40 + Math.floor(i / 5)),
+        element("PREC", (i) => Math.round((11.6 + i * 0.02) * 10) / 10),
+      ],
+    },
+  ];
+}
+
 /**
- * A fetch replacement that answers the NWS and Synoptic URLs with the fixtures
+ * A fetch replacement that answers the NWS and USDA URLs with the fixtures
  * above and fails anything else, so tests never touch the real network.
  */
 export function fakeFetch(now = Date.now()): typeof fetch {
@@ -88,7 +118,9 @@ export function fakeFetch(now = Date.now()): typeof fetch {
       new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     if (url.includes("api.weather.gov") && url.endsWith("/forecast/hourly")) return json(nwsHourly(now));
     if (url.includes("api.weather.gov/gridpoints/")) return json(nwsGrid(now));
-    if (url.includes("api.synopticdata.com")) return json(synoptic(now));
+    const station = /api\.weather\.gov\/stations\/([^/]+)\/observations/.exec(url);
+    if (station) return json(nwsObservations(station[1], now));
+    if (url.includes("wcc.sc.egov.usda.gov/awdbRestApi/")) return json(awdb(now));
     throw new Error(`Unexpected request in test: ${url}`);
   };
 }

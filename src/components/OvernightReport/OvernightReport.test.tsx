@@ -1,35 +1,31 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeFetch } from "../../../test/fixtures";
 import { OvernightReport } from "./OvernightReport";
 
 describe("OvernightReport", () => {
-  it("asks for a token instead of calling the API without one", () => {
-    const fetchMock = vi.fn(fakeFetch());
-    vi.stubGlobal("fetch", fetchMock);
-    render(<OvernightReport />);
-
-    expect(screen.getByText(/Add a Synoptic public token/)).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("loads station data and shows the report", async () => {
     vi.stubGlobal("fetch", vi.fn(fakeFetch()));
-    render(<OvernightReport token="test-token" />);
+    render(<OvernightReport />);
 
     expect(screen.getByText("Reading the stations…")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Overnight" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "New snow & precipitation" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Temperature chart station" })).toBeInTheDocument();
+    // Gold Coast is the one tile, with snow totals and the precipitation gauge.
+    expect(screen.getByText("Gold Coast")).toBeInTheDocument();
+    expect(screen.getByText("Water")).toBeInTheDocument();
+    expect(screen.queryByText("Olympic Valley base")).not.toBeInTheDocument();
   });
 
-  it("shows Synoptic's error message when it rejects the request", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ SUMMARY: { RESPONSE_CODE: 2, RESPONSE_MESSAGE: "Invalid token." } })),
-    );
-    render(<OvernightReport token="bad-token" />);
+  it("says the stations are unavailable when every source fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    render(<OvernightReport />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Station data unavailable: Invalid token.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Station data unavailable: Couldn't reach the weather stations.",
+    );
   });
 });

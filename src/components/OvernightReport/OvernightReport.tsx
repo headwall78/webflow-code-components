@@ -1,10 +1,9 @@
 import * as React from "react";
 import "./OvernightReport.css";
 import { OvernightView } from "./OvernightView";
-import { type StationSeries, type SynopticResponse, parseSynoptic, synopticUrl } from "./overnight";
+import { type StationSeries, fetchStations } from "./overnight";
 
 export interface OvernightReportProps {
-  token?: string;
   title?: string;
   freezingPoint?: number;
   nightStartHour?: number;
@@ -16,7 +15,7 @@ export interface OvernightReportProps {
   glassBlur?: number;
 }
 
-interface SynopticState {
+interface StationsState {
   data: Record<string, StationSeries> | null;
   fetchedAt: number | null;
   error: string | null;
@@ -24,12 +23,13 @@ interface SynopticState {
 }
 
 /**
- * Fetches every station in one request (the Synoptic open-access plan allows
- * one concurrent request). Timer, tab-visibility and manual refreshes all go
- * through the same guarded load, and a failed refresh keeps the last good data.
+ * Fetches every station (in parallel, from public APIs that need no key).
+ * Timer, tab-visibility and manual refreshes all go through the same guarded
+ * load. A failed refresh keeps the last good data, and a station missing from
+ * one refresh keeps its previous readings.
  */
-function useSynoptic(token: string, refreshMinutes: number) {
-  const [state, setState] = React.useState<SynopticState>({
+function useStations(refreshMinutes: number) {
+  const [state, setState] = React.useState<StationsState>({
     data: null,
     fetchedAt: null,
     error: null,
@@ -38,7 +38,6 @@ function useSynoptic(token: string, refreshMinutes: number) {
   const loadRef = React.useRef<() => void>(() => {});
 
   React.useEffect(() => {
-    if (!token) return;
     let cancelled = false;
     let inFlight = false;
     let lastLoad = 0;
@@ -50,18 +49,12 @@ function useSynoptic(token: string, refreshMinutes: number) {
       lastLoad = Date.now();
       setState((s) => ({ ...s, loading: true }));
       try {
-        const res = await fetch(synopticUrl(token), { signal: controller.signal });
-        const json = (await res.json()) as SynopticResponse;
+        const fresh = await fetchStations(controller.signal);
         if (cancelled) return;
-        if (json.SUMMARY?.RESPONSE_CODE !== 1) {
-          const message = json.SUMMARY?.RESPONSE_MESSAGE ?? "Unknown error";
-          setState((s) => ({ ...s, error: message, loading: false }));
-          return;
-        }
-        setState({ data: parseSynoptic(json), fetchedAt: Date.now(), error: null, loading: false });
+        setState((s) => ({ data: { ...s.data, ...fresh }, fetchedAt: Date.now(), error: null, loading: false }));
       } catch (err) {
         if (!cancelled && (err as Error).name !== "AbortError") {
-          setState((s) => ({ ...s, error: "Couldn't reach the weather stations.", loading: false }));
+          setState((s) => ({ ...s, error: (err as Error).message, loading: false }));
         }
       } finally {
         inFlight = false;
@@ -83,14 +76,13 @@ function useSynoptic(token: string, refreshMinutes: number) {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [token, refreshMinutes]);
+  }, [refreshMinutes]);
 
   const refresh = React.useCallback(() => loadRef.current(), []);
   return { ...state, refresh };
 }
 
 export function OvernightReport({
-  token = "",
   title = "Overnight",
   freezingPoint = 32,
   nightStartHour = 18,
@@ -101,7 +93,7 @@ export function OvernightReport({
   cardOpacity = 35,
   glassBlur = 12,
 }: OvernightReportProps) {
-  const state = useSynoptic(token.trim(), refreshMinutes);
+  const state = useStations(refreshMinutes);
   const fraction = (pct: number) => Math.min(100, Math.max(0, pct)) / 100;
   const surface = {
     "--ovr-bg-alpha": fraction(backgroundOpacity),
@@ -109,13 +101,6 @@ export function OvernightReport({
     "--ovr-blur": `${Math.max(0, glassBlur)}px`,
   } as React.CSSProperties;
 
-  if (!token.trim()) {
-    return (
-      <section className="ovr ovr--message" style={surface}>
-        <p>Add a Synoptic public token in this component's settings to load station data.</p>
-      </section>
-    );
-  }
   if (!state.data || state.fetchedAt === null) {
     return (
       <section className="ovr ovr--message" role={state.error ? "alert" : undefined} aria-busy={state.loading} style={surface}>
