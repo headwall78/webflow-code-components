@@ -125,7 +125,7 @@ The Overnight Report's layout uses a CSS container query on the component itself
 
 ### Deployment as part of the repo
 
-Pull requests run a typecheck and a full bundle. A merge to `main` deploys the library to Webflow with `webflow devlink import`, using a repository secret, serialised by a concurrency group so two deploys never overlap.
+Pull requests run a typecheck and a full bundle. A merge to `main` shares a new library version with `webflow devlink import`, using a repository secret, serialised by a concurrency group so two deploys never overlap. The site then has to be updated to that version and published (see Development).
 
 ## Development
 
@@ -138,7 +138,7 @@ npm run bundle         # build the library locally, as CI does
 npm run deploy         # upload to the Webflow workspace (interactive login)
 ```
 
-Components are tested by deploying and using them in the Designer; the presentational views can also be rendered with `react-dom/server` against live data for a quick visual check. After a deploy, existing component instances update on the next site publish; a newly added component must be dragged onto a page once.
+Components are tested by deploying and using them in the Designer; the presentational views can also be rendered with `react-dom/server` against live data for a quick visual check. Releasing is two steps. A deploy shares a new version of the library to the workspace, but each site keeps the version it has installed until that site is updated (Designer → Libraries → Update), so one library can serve several sites without an update reaching them unreviewed. Publishing the site alone doesn't pick up a new version. A newly added component must be dragged onto a page once.
 
 Both components need no configuration beyond adding them to a page; all their settings are optional.
 
