@@ -7,9 +7,6 @@ export default declareComponent(OvernightReport, {
   description: "Palisades Tahoe overnight snow, crest temperatures and wind from live weather stations",
   group: "Ski Conditions",
   props: {
-    // The token lives in Webflow, not in the code, so the public GitHub repo
-    // never contains it and it can be swapped without redeploying.
-    token: props.Text({ name: "Synoptic public token", defaultValue: "" }),
     title: props.Text({ name: "Title", defaultValue: "Overnight" }),
     freezingPoint: props.Number({ name: "Freezing point (°F)", defaultValue: 32, min: 20, max: 40, decimals: 0 }),
     liftCloseHour: props.Number({ name: "Lifts close (hour, 0–23)", defaultValue: 16, min: 0, max: 23, decimals: 0 }),

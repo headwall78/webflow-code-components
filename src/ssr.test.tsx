@@ -7,13 +7,13 @@
 
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { nwsGrid, nwsHourly, synoptic } from "../test/fixtures";
+import { awdb, nwsGrid, nwsHourly, nwsObservations } from "../test/fixtures";
 import { ForecastView } from "./components/HourlyForecast/ForecastView";
 import { HourlyForecast } from "./components/HourlyForecast/HourlyForecast";
 import { combine } from "./components/HourlyForecast/forecast";
 import { OvernightReport } from "./components/OvernightReport/OvernightReport";
 import { OvernightView } from "./components/OvernightReport/OvernightView";
-import { parseSynoptic } from "./components/OvernightReport/overnight";
+import { STATIONS, parseAwdb, parseNwsObservations } from "./components/OvernightReport/overnight";
 import { Tag } from "./components/Tag/Tag";
 import { toWall } from "./lib/time";
 
@@ -31,9 +31,8 @@ describe("server rendering", () => {
     expect(renderToString(<HourlyForecast />)).toContain("Loading the forecast…");
   });
 
-  it("renders OvernightReport with and without a token", () => {
-    expect(renderToString(<OvernightReport />)).toContain("Add a Synoptic public token");
-    expect(renderToString(<OvernightReport token="t" />)).toContain("Reading the stations…");
+  it("renders OvernightReport in its loading state", () => {
+    expect(renderToString(<OvernightReport />)).toContain("Reading the stations…");
   });
 
   it("renders the full forecast view with data", () => {
@@ -63,7 +62,12 @@ describe("server rendering", () => {
     const now = Date.now();
     const html = renderToString(
       <OvernightView
-        data={parseSynoptic(synoptic(now))}
+        data={{
+          ...Object.fromEntries(
+            Object.values(STATIONS).map((st) => [st.id, parseNwsObservations(nwsObservations(st.id, now))]),
+          ),
+          [STATIONS.ovUpper.id]: parseAwdb(awdb(now)),
+        }}
         fetchedAt={now}
         loading={false}
         error={null}

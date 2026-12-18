@@ -34,7 +34,7 @@ export interface OvernightViewProps {
 
 const fmtTemp = (t: number | null) => (t === null ? "—" : `${Math.round(t)}°`);
 const fmtSnow = (n: number | null) => (n === null ? "—" : `+${n}″`);
-const fmtWater = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)}″`);
+const fmtWater = (n: number | null) => (n === null ? "—" : `${n.toFixed(1)}″`);
 
 /** Stations the overnight temperature chart can switch between. */
 const CHART_STATIONS = ["crest", "scott", "ovBase"] as const satisfies readonly StationKey[];
@@ -151,38 +151,28 @@ export function OvernightView({
         <div className="ovr__snow">
           {tileStations.map((k) => {
             const series = get(k);
-            // A station with neither snow nor precipitation data has nothing to show here.
-            if (!series.depth.length && !series.precip.length) return null;
+            // Only stations with a snow-depth sensor get a tile (today, just Gold Coast).
+            if (!series.depth.length) return null;
             const station = STATIONS[k];
             const snow = snowfall(series.depth, nowWall, liftCloseHour);
             const water = precipitation(series.precip, nowWall, liftCloseHour);
-            const hasSnow = snow.sinceClose !== null || snow.depth !== null;
-            const hasWater = water.sinceClose !== null;
-            const fresh = hasSnow ? !!snow.sinceClose : hasWater && !!water.sinceClose;
             return (
-              <div className={`ovr__tile${fresh ? " ovr__tile--fresh" : ""}`} key={k}>
+              <div className={`ovr__tile${snow.sinceClose ? " ovr__tile--fresh" : ""}`} key={k}>
                 <span className="ovr__tile-name">{station.name}</span>
                 <span className="ovr__tile-elev">{station.elevation}</span>
-                {hasSnow ? (
-                  <>
-                    <span className="ovr__tile-value">{fmtSnow(snow.sinceClose)}</span>
-                    <span className="ovr__tile-caption">snow since lifts closed {closeLabel}</span>
-                    <dl className="ovr__tile-totals">
-                      <div><dt>24 hr</dt><dd>{fmtSnow(snow.past24)}</dd></div>
-                      <div><dt>48 hr</dt><dd>{fmtSnow(snow.past48)}</dd></div>
-                      <div><dt>Depth</dt><dd>{snow.depth === null ? "—" : `${snow.depth}″`}</dd></div>
-                    </dl>
-                  </>
-                ) : hasWater ? (
-                  <>
-                    <span className="ovr__tile-value">{fmtWater(water.sinceClose)}</span>
-                    <span className="ovr__tile-caption">precipitation since lifts closed {closeLabel}</span>
-                    <dl className="ovr__tile-totals">
-                      <div><dt>24 hr</dt><dd>{fmtWater(water.past24)}</dd></div>
-                      <div><dt>48 hr</dt><dd>{fmtWater(water.past48)}</dd></div>
-                    </dl>
-                  </>
-                ) : null}
+                <span className="ovr__tile-value">{fmtSnow(snow.sinceClose)}</span>
+                <span className="ovr__tile-caption">snow since lifts closed {closeLabel}</span>
+                <dl className="ovr__tile-totals">
+                  <div><dt>24 hr</dt><dd>{fmtSnow(snow.past24)}</dd></div>
+                  <div><dt>48 hr</dt><dd>{fmtSnow(snow.past48)}</dd></div>
+                  <div><dt>Depth</dt><dd>{snow.depth === null ? "—" : `${snow.depth}″`}</dd></div>
+                  {series.precip.length > 0 && (
+                    <div>
+                      <dt>Water</dt>
+                      <dd title={`Melted precipitation since lifts closed ${closeLabel}`}>{fmtWater(water.sinceClose)}</dd>
+                    </div>
+                  )}
+                </dl>
               </div>
             );
           })}

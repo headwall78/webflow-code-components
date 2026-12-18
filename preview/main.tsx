@@ -2,8 +2,8 @@
 // Playwright check. Not part of the Webflow bundle.
 //
 // By default the weather APIs are answered with fake data (test/fixtures.ts),
-// so the page looks the same every time and needs no token. Add ?live to the
-// URL to use the real NWS forecast instead.
+// so the page looks the same every time. Add ?live to the URL to use the real
+// NWS and USDA feeds instead.
 //
 // Note: Webflow renders each component inside a Shadow DOM; this page doesn't,
 // so the final check for style isolation is still the Webflow Designer.
@@ -41,7 +41,7 @@ function Preview() {
         <HourlyForecast />
       </Section>
       <Section label="OvernightReport">
-        <OvernightReport token={live ? "" : "preview-token"} />
+        <OvernightReport />
       </Section>
     </main>
   );

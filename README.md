@@ -13,7 +13,7 @@ A live morning report for Palisades Tahoe — overnight snow and precipitation, 
 Two components, placed on a Webflow page and configured in the Designer:
 
 **Overnight Report**
-- New snow at the upper mountain (Gold Coast snow-depth sensor) and precipitation at the Olympic Valley and Alpine base stations: since lifts closed, 24 h and 48 h.
+- New snow at the upper mountain (Gold Coast SNOTEL snow-depth sensor), since lifts closed, 24 h and 48 h, with snow depth and melted precipitation from the same site.
 - An overnight temperature line chart with a station switcher (Sierra Crest, Scott Peak, Olympic Valley base), hours at or below freezing, and the low point.
 - Inversion detection (base colder than the crest), plus crest and Ward Peak wind.
 
@@ -31,10 +31,12 @@ There is no backend. Each component fetches public weather APIs directly from th
 ```mermaid
 flowchart LR
   subgraph Sources
-    S["Synoptic API<br/>6 stations, 1 request"]
+    O["NWS observations<br/>5 stations"]
+    A["USDA AWDB<br/>Gold Coast SNOTEL"]
     N["NWS API<br/>hourly + raw grid<br/>per side"]
   end
-  S --> P1["parseSynoptic<br/>overnight.ts"]
+  O --> P1["fetchStations<br/>overnight.ts"]
+  A --> P1
   N --> P2["fetchForecast<br/>forecast.ts"]
   P1 --> V1["OvernightView<br/>TempChart"]
   P2 --> V2["ForecastView"]
@@ -46,7 +48,8 @@ flowchart LR
 
 | Source | Used for | Notes |
 |---|---|---|
-| [Synoptic](https://synopticdata.com) | Air temperature, snow depth, precipitation, wind from SIBSV (Sierra Crest), SCTAM (Scott Peak), OVBOW (Olympic Valley base), RHBAM (Alpine base), SQWC1 (Gold Coast), SUMAM (Ward Peak) | One request for all stations; the open-access plan allows a single concurrent request. Browser-safe public token restricted to the site's origins. |
+| [NWS observations](https://www.weather.gov/documentation/services-web-api) | Air temperature and wind from SIBSV (Sierra Crest), SCTAM (Scott Peak), OVBOW (Olympic Valley base), RHBAM (Alpine base), SUMAM (Ward Peak) | `/stations/{id}/observations`, one request per station in parallel. Arrives in °C and km/h; converted to °F and mph, and readings that failed NWS quality control are dropped. No key required. |
+| [USDA NRCS AWDB](https://wcc.sc.egov.usda.gov/awdbRestApi/swagger-ui/index.html) | Hourly snow depth and precipitation gauge at the Gold Coast SNOTEL (`784:CA:SNTL`) | Times are Pacific Standard Time all year, with no offset in the string. No key required. |
 | [NWS API](https://www.weather.gov/documentation/services-web-api) | Hourly forecast per side (`STO/89,87`, `REV/27,93`) | Two requests per side: `/forecast/hourly` for summaries, and the raw gridpoint data for gusts, wind direction, snowfall amount and snow level. No key required. |
 
 ### Layout
@@ -55,8 +58,8 @@ flowchart LR
 src/
 ├── components/
 │   ├── OvernightReport/
-│   │   ├── overnight.ts            # stations, parsing, snowfall/precip/freezing maths (no React)
-│   │   ├── OvernightReport.tsx     # container: fetching, refresh, token handling
+│   │   ├── overnight.ts            # stations, fetching, parsing, snowfall/precip/freezing maths (no React)
+│   │   ├── OvernightReport.tsx     # container: refresh, error and loading states
 │   │   ├── OvernightView.tsx       # presentational: renders from data alone
 │   │   ├── TempChart.tsx           # SVG line chart
 │   │   ├── OvernightReport.css
@@ -93,20 +96,23 @@ Change the typeface in the Webflow Variables panel and both components follow, w
 
 Colours are deliberately *not* taken from the site: they're a small token set inside each component where every colour carries one meaning (cold/frozen, thaw, new snow, act-on-it). The surfaces are translucent glass, with opacity and blur exposed as props so the card background can be matched to the page background in the Designer.
 
-### One Synoptic request, because components are isolated
+### Public data with no credentials
 
-Every code component is its own React root, so two components can't share state or a request. The Synoptic plan allows one concurrent request, so all stations that feed the Overnight Report are fetched together in that one component, rather than split across several.
+The first version read every station from one Synoptic request, using a browser-safe token restricted to the site's origins. When the account's trial ended, every request returned 403 and the report stopped updating. The same stations are republished by the NWS observations API, and the Gold Coast snow sensor by the USDA's AWDB service, both public, keyless and open to browser requests (`Access-Control-Allow-Origin: *`).
 
-### No backend, and no secret in the repo
+Switching removed the vendor dependency and the only credential the components had, at the cost of the two base stations' precipitation gauges, which neither public feed carries. Everything is still fetched client-side, with no backend.
 
-Everything is fetched client-side. The Synoptic *public* token is designed to be visible, and is restricted to the site's origins in Synoptic's dashboard; the secret API key never leaves a local, git-ignored env file. The token is entered as a component prop in Webflow, not committed, and can be rotated without a deploy.
+### Every station in one component, because components are isolated
+
+Every code component is its own React root, so two components can't share state or a request. All stations that feed the Overnight Report are fetched by that one component, in parallel. A station that fails is left out rather than failing the report, and keeps its last good readings until it comes back.
 
 ### Treat the data as unreliable
 
 Public weather stations fail in specific ways, and each one is handled rather than displayed:
 
 - **Snow depth jitters by about an inch**, so snowfall is the difference between medians of readings around each end of the window, rounded to whole inches.
-- **Most stations have no snow-depth sensor.** The base stations report precipitation instead, summed from 15-minute accumulations and labelled as precipitation rather than converted to a guessed snow depth. (Stations' own "24-hour" fields were found to reset at midnight, so they aren't used.)
+- **Only Gold Coast has a snow-depth sensor.** Other stations get no snow tile rather than a snow figure guessed from precipitation.
+- **The precipitation gauge drifts.** Gold Coast's running total moves between neighbouring tenths of an inch for hours with nothing falling. Precipitation is the rise between medians at each end of the window, and a rise of 0.1″ or less is treated as drift.
 - **A missing sensor is not zero.** Missing data returns `null` and the tile is omitted, rather than showing a dry night.
 - **Stuck instruments.** A wind direction that reads exactly 0° on every recent reading is treated as a failed vane and dropped, so the UI never shows a confident but invented direction.
 - **Gaps** longer than 45 minutes break the chart line rather than drawing across missing hours.
@@ -134,10 +140,10 @@ npm run deploy         # upload to the Webflow workspace (interactive login)
 
 Components are tested by deploying and using them in the Designer; the presentational views can also be rendered with `react-dom/server` against live data for a quick visual check. After a deploy, existing component instances update on the next site publish; a newly added component must be dragged onto a page once.
 
-To use the Overnight Report, add it to a page and paste a Synoptic public token into its *Synoptic public token* setting.
+Both components need no configuration beyond adding them to a page; all their settings are optional.
 
 ## Known limitations and next steps
 
-- Snow depth exists only at the Gold Coast station; the other stations report precipitation, not new snow.
+- Snow depth and precipitation exist only at the Gold Coast station. The base stations have precipitation gauges, but their data isn't in either public feed.
 - NWS forecasts are for roughly 2.5 km grid cells, so they smooth over local terrain.
 - Planned: a mountain-ops feed (posts from the resort's X account) behind a small serverless proxy, because the X API needs a secret bearer token and doesn't allow browser requests. Lift status is pending licensed access to the resort's lift-status data.

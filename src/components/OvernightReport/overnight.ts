@@ -1,5 +1,11 @@
 // Data logic for the OvernightReport component, kept free of React so it can
 // be tested on its own against live station data.
+//
+// Sources (both public, no key, and both allow browser requests):
+// - NWS observations (api.weather.gov) for temperature and wind.
+// - USDA NRCS AWDB for the Gold Coast SNOTEL's snow depth and precipitation
+//   gauge, the only snow and precipitation sensors still publicly available
+//   for these stations.
 
 import { toWall, hourLabel, shortTime, clockLabel, cardinal } from "../../lib/time";
 
@@ -7,6 +13,7 @@ export { toWall, hourLabel, shortTime, clockLabel, cardinal };
 
 export const STATIONS = {
   ovBase: { id: "OVBOW", name: "Olympic Valley base", elevation: "6,237′" },
+  // Read from AWDB (see GOLD_COAST_TRIPLET); the others come from NWS.
   ovUpper: { id: "SQWC1", name: "Gold Coast", elevation: "8,200′" },
   alpBase: { id: "RHBAM", name: "Alpine · Roundhouse base", elevation: "6,950′" },
   alpUpper: { id: "SUMAM", name: "Alpine · Ward Peak", elevation: "8,643′" },
@@ -25,7 +32,7 @@ export interface Point {
 export interface StationSeries {
   temp: Point[];
   depth: Point[];
-  /** Precipitation (water) in each 15-minute interval, inches. */
+  /** The precipitation gauge's running total (melted water, inches). */
   precip: Point[];
   speed: Point[];
   gust: Point[];
@@ -79,43 +86,141 @@ export function overnightWindow(nowWall: number, startHour: number, endHour: num
   };
 }
 
-// ---------------------------------------------------------------- parsing
+// ---------------------------------------------------------------- fetching
 
-type SynopticStation = {
-  STID: string;
-  OBSERVATIONS: Record<string, (number | string | null)[]>;
-};
+/** The Gold Coast SNOTEL in NRCS's station-triplet form. */
+export const GOLD_COAST_TRIPLET = "784:CA:SNTL";
+/** 50 hours: covers the 48-hour totals plus a margin. */
+const HISTORY = 50 * HOUR;
+/** The precipitation gauge drifts by this much with nothing falling (inches). */
+const GAUGE_DRIFT = 0.1;
+/** AWDB reports in Pacific Standard Time all year, with no offset in the string. */
+const PST_OFFSET = 8 * HOUR;
 
-export type SynopticResponse = {
-  SUMMARY: { RESPONSE_CODE: number; RESPONSE_MESSAGE: string };
-  STATION?: SynopticStation[];
-};
+const noSeries = (): StationSeries => ({ temp: [], depth: [], precip: [], speed: [], gust: [], dir: [] });
+const pad = (n: number) => String(n).padStart(2, "0");
 
-function seriesFor(obs: SynopticStation["OBSERVATIONS"], variable: string, times: number[]): Point[] {
-  // Synoptic names columns like "air_temp_set_1"; pick the first matching set.
-  const key = Object.keys(obs).find((k) => k.startsWith(`${variable}_set_`));
-  if (!key) return [];
-  const out: Point[] = [];
-  obs[key].forEach((v, i) => {
-    if (typeof v === "number" && Number.isFinite(v)) out.push({ t: times[i], v });
-  });
-  return out;
+export function nwsObservationsUrl(stationId: string, now: number): string {
+  // NWS rejects fractional seconds, so trim them from the ISO time.
+  const start = new Date(now - HISTORY).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return `https://api.weather.gov/stations/${stationId}/observations?${new URLSearchParams({ start })}`;
 }
 
-export function parseSynoptic(json: SynopticResponse): Record<string, StationSeries> {
-  const result: Record<string, StationSeries> = {};
-  for (const s of json.STATION ?? []) {
-    const times = (s.OBSERVATIONS.date_time as string[]).map((iso) => toWall(Date.parse(iso)));
-    result[s.STID] = {
-      temp: seriesFor(s.OBSERVATIONS, "air_temp", times),
-      depth: seriesFor(s.OBSERVATIONS, "snow_depth", times),
-      precip: seriesFor(s.OBSERVATIONS, "precip_accum_fifteen_minute", times),
-      speed: seriesFor(s.OBSERVATIONS, "wind_speed", times),
-      gust: seriesFor(s.OBSERVATIONS, "wind_gust", times),
-      dir: seriesFor(s.OBSERVATIONS, "wind_direction", times),
-    };
+function pstString(ms: number): string {
+  const d = new Date(ms - PST_OFFSET);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+export function awdbUrl(now: number): string {
+  const params = new URLSearchParams({
+    stationTriplets: GOLD_COAST_TRIPLET,
+    elements: "SNWD,PREC",
+    duration: "HOURLY",
+    beginDate: pstString(now - HISTORY),
+    endDate: pstString(now + HOUR),
+  });
+  return `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?${params}`;
+}
+
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { signal, headers: { Accept: "application/geo+json, application/json" } });
+  if (!res.ok) throw new Error(`${new URL(url).hostname} returned ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/**
+ * Fetches every station in parallel, keyed by station ID. A station that
+ * fails is left out, so one flaky station doesn't blank the report; only when
+ * every request fails does this throw.
+ */
+export async function fetchStations(signal?: AbortSignal): Promise<Record<string, StationSeries>> {
+  const now = Date.now();
+  const nws = Object.values(STATIONS).filter((s) => s.id !== STATIONS.ovUpper.id);
+  const requests: Promise<[string, StationSeries]>[] = [
+    ...nws.map(async (s): Promise<[string, StationSeries]> => [
+      s.id,
+      parseNwsObservations(await getJson<NwsObservations>(nwsObservationsUrl(s.id, now), signal)),
+    ]),
+    getJson<AwdbResponse>(awdbUrl(now), signal).then((json): [string, StationSeries] => [STATIONS.ovUpper.id, parseAwdb(json)]),
+  ];
+  const results = await Promise.allSettled(requests);
+  const loaded = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (!loaded.length) {
+    const first = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if ((first?.reason as Error)?.name === "AbortError") throw first!.reason;
+    throw new Error("Couldn't reach the weather stations.");
   }
-  return result;
+  return Object.fromEntries(loaded);
+}
+
+// ---------------------------------------------------------------- parsing
+
+type NwsValue = { unitCode: string; value: number | null; qualityControl?: string };
+
+export type NwsObservations = {
+  features: { properties: { timestamp: string } & Partial<Record<string, NwsValue | unknown>> }[];
+};
+
+const CONVERT: Record<string, (v: number) => number> = {
+  "wmoUnit:degC": (c) => (c * 9) / 5 + 32,
+  "wmoUnit:degF": (f) => f,
+  "wmoUnit:km_h-1": (kmh) => kmh / 1.609344,
+  "wmoUnit:m_s-1": (ms) => ms * 2.236936,
+  "wmoUnit:degree_(angle)": (deg) => deg,
+};
+
+/**
+ * One NWS observation value in our units (°F, mph, degrees), or null when
+ * it's empty, failed NWS quality control ("X") or uses a unit we don't know.
+ */
+function nwsReading(raw: unknown): number | null {
+  const value = raw as NwsValue | null | undefined;
+  if (!value || typeof value.value !== "number" || !Number.isFinite(value.value)) return null;
+  if (value.qualityControl === "X") return null;
+  const convert = CONVERT[value.unitCode];
+  return convert ? convert(value.value) : null;
+}
+
+export function parseNwsObservations(json: NwsObservations): StationSeries {
+  const series = noSeries();
+  const fields = [
+    ["temperature", series.temp],
+    ["windSpeed", series.speed],
+    ["windGust", series.gust],
+    ["windDirection", series.dir],
+  ] as const;
+  for (const { properties: p } of json.features ?? []) {
+    const t = toWall(Date.parse(p.timestamp));
+    for (const [field, points] of fields) {
+      const v = nwsReading(p[field]);
+      if (v !== null) points.push({ t, v });
+    }
+  }
+  return series;
+}
+
+export type AwdbResponse = {
+  stationTriplet: string;
+  data: { stationElement: { elementCode: string }; values: { date: string; value?: number | null }[] }[];
+}[];
+
+/** "2026-12-18 07:00" in Pacific Standard Time → Pacific wall-clock time. */
+function awdbTime(date: string): number {
+  const [y, m, d, h, min] = date.split(/[- :]/).map(Number);
+  return toWall(Date.UTC(y, m - 1, d, h, min) + PST_OFFSET);
+}
+
+export function parseAwdb(json: AwdbResponse): StationSeries {
+  const series = noSeries();
+  const target: Record<string, Point[]> = { SNWD: series.depth, PREC: series.precip };
+  for (const element of json[0]?.data ?? []) {
+    const points = target[element.stationElement.elementCode];
+    if (!points) continue;
+    for (const { date, value } of element.values) {
+      if (typeof value === "number" && Number.isFinite(value)) points.push({ t: awdbTime(date), v: value });
+    }
+  }
+  return series;
 }
 
 // ---------------------------------------------------------------- calculations
@@ -147,10 +252,19 @@ export function lastLiftClose(nowWall: number, closeHour: number): number {
  * a cleared snow board would.
  */
 export function snowfallBetween(depth: Point[], from: number, to: number): number | null {
-  const a = median(within(depth, from - HOUR, from + HOUR).map((p) => p.v));
-  const b = median(within(depth, to - 1.5 * HOUR, to).map((p) => p.v));
-  if (a === null || b === null) return null;
-  return Math.max(0, Math.round(b - a));
+  const change = smoothedChange(depth, from, to);
+  return change === null ? null : Math.max(0, Math.round(change));
+}
+
+/**
+ * How much a jittery running value rose between two times. Each end is the
+ * median of the readings around it rather than a single reading, so one bad
+ * reading or a sensor wobbling up and down doesn't register as a change.
+ */
+function smoothedChange(pts: Point[], from: number, to: number): number | null {
+  const a = median(within(pts, from - HOUR, from + HOUR).map((p) => p.v));
+  const b = median(within(pts, to - 1.5 * HOUR, to).map((p) => p.v));
+  return a === null || b === null ? null : b - a;
 }
 
 export interface Snowfall {
@@ -178,14 +292,25 @@ export interface Precipitation {
 }
 
 /**
- * Total precipitation (melted water, inches) after `from` up to `to`, from
- * 15-minute accumulations. Returns null when the gauge has no readings at
- * all, so a missing gauge isn't shown as a dry night.
+ * Precipitation (melted water, inches) between two times: the rise in the
+ * gauge's running total, to the tenth of an inch the gauge reports.
+ *
+ * The gauge drifts between neighbouring tenths for hours at a time with
+ * nothing falling (Gold Coast sat between 11.5 and 11.6 through a dry week in
+ * Dec 2026), so adding up every rise would invent precipitation, and even
+ * comparing smoothed ends can land a tenth apart. A rise of 0.1″ or less is
+ * therefore treated as drift. Real 0.1″ nights (about an inch of snow) are
+ * lost, but the snow-depth reading beside it still shows them.
+ *
+ * Never negative (the total drops when the gauge is emptied). Returns null
+ * when the gauge has no readings at either end, so a missing gauge isn't shown
+ * as a dry night.
  */
-export function precipBetween(precip: Point[], from: number, to: number): number | null {
-  if (!precip.length) return null;
-  const total = precip.filter((p) => p.t > from && p.t <= to).reduce((sum, p) => sum + p.v, 0);
-  return Math.round(total * 100) / 100;
+export function precipBetween(gauge: Point[], from: number, to: number): number | null {
+  const change = smoothedChange(gauge, from, to);
+  if (change === null) return null;
+  const tenths = Math.round(change * 10) / 10;
+  return tenths > GAUGE_DRIFT ? tenths : 0;
 }
 
 export function precipitation(precip: Point[], nowWall: number, liftCloseHour: number): Precipitation {
@@ -235,16 +360,4 @@ export function directionIsUsable(dir: Point[]): boolean {
 
 export function latest(pts: Point[]): Point | null {
   return pts.length ? pts.reduce((a, b) => (b.t > a.t ? b : a)) : null;
-}
-
-export function synopticUrl(token: string): string {
-  const ids = Object.values(STATIONS).map((s) => s.id).join(",");
-  const params = new URLSearchParams({
-    stid: ids,
-    vars: "air_temp,snow_depth,precip_accum_fifteen_minute,wind_speed,wind_gust,wind_direction",
-    units: "english",
-    recent: "3000", // last 50 hours: covers the 48-hour snow total plus a margin
-    token,
-  });
-  return `https://api.synopticdata.com/v2/stations/timeseries?${params}`;
 }

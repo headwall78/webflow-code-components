@@ -222,7 +222,8 @@
 
 .ovr__tile-totals {
   display: grid;
-  grid-template-columns: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   justify-content: start;
   gap: 1rem;
   margin: 0.75rem 0 0;
@@ -535,7 +536,7 @@
     padding: 0.875rem 1rem;
   }
   .ovr__tile-totals {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
     gap: 0.5rem;
   }
 
